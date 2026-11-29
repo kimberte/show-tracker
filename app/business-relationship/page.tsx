@@ -5,7 +5,7 @@ import SiteNav from "@/components/site-nav";
 export const metadata: Metadata = {
   title: "Website Ownership & Operator",
   description: "Public business relationship and website operator information for My TV Tracker.",
-  
+  robots: { index: false, follow: true, googleBot: { index: false, follow: true } },
   alternates: { canonical: "/business-relationship" },
 };
 
