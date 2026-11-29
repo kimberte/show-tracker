@@ -8,7 +8,6 @@ export default function SiteFooter() {
       </div>
       <div className="site-footer-links">
         <Link href="/about">About</Link>
-        <Link href="/business-relationship">Ownership &amp; Operator</Link>
         <Link href="/faq">FAQ</Link>
         <Link href="/privacy">Privacy Policy</Link>
         <Link href="/contact">Contact</Link>
