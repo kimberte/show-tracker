@@ -5,18 +5,18 @@ import Link from "next/link";
 import TvBotLoader from "@/components/tv-bot-loader";
 
 // TVMaze IDs are pinned to prevent similarly named series being selected.
-// Editorial review: 2026-11-23. All titles have premiered; notes distinguish completed seasons from weekly releases.
+// Editorial review: 2026-11-30. All titles have premiered; notes distinguish completed seasons from weekly releases.
 const picks=[
- {id:64960,name:"Crystal Lake",query:"Crystal Lake",note:"Season 1 available · Horror"},
- {id:75026,name:"MobLand",query:"MobLand",note:"Season 2 complete Nov 20 · Crime"},
- {id:66811,name:"Nocturne",query:"Nocturne",note:"New episodes · Thriller"},
- {id:33352,name:"The Lord of the Rings: The Rings of Power",query:"The Lord of the Rings: The Rings of Power",note:"Season 3 airing · Fantasy"},
- {id:78665,name:"Dexter: Resurrection",query:"Dexter: Resurrection",note:"New season streaming · Crime"},
- {id:75488,name:"The Good Daughter",query:"The Good Daughter",note:"Limited series available · Crime thriller"},
- {id:60213,name:"The Diplomat",query:"The Diplomat",note:"Recent season · Thriller"},
+ {id:36672,name:"Yellowjackets",query:"Yellowjackets",note:"Final season · Next episode Dec 4"},
+ {id:84536,name:"Dig",query:"Dig",note:"Season 1 available · Adventure comedy"},
+ {id:72427,name:"The Hunting Wives",query:"The Hunting Wives",note:"Season 2 available · Mystery"},
+ {id:75026,name:"MobLand",query:"MobLand",note:"Season 2 complete · Crime"},
+ {id:60458,name:"Blade Runner 2099",query:"Blade Runner 2099",note:"Limited series available · Sci-fi"},
+ {id:33352,name:"The Lord of the Rings: The Rings of Power",query:"The Lord of the Rings: The Rings of Power",note:"Season 3 complete · Fantasy"},
+ {id:84261,name:"12 12 12",query:"12 12 12",note:"Next episode Dec 4 · Heist thriller"},
  {id:68407,name:"Black Doves",query:"Black Doves",note:"Season 2 available · Spy thriller"},
  {id:61315,name:"Dark Matter",query:"Dark Matter",note:"Season 2 complete · Sci-fi"},
- {id:84261,name:"12 12 12",query:"12 12 12",note:"New episodes · Heist thriller"}
+ {id:64960,name:"Crystal Lake",query:"Crystal Lake",note:"Season 1 available · Horror"}
 ];
 type Show={id:number;name:string;premiered?:string|null;image?:{medium?:string;original?:string}|null;status?:string|null};
 const normalized=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
