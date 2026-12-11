@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import { sendNotification, setVapidDetails } from "web-push";
 
 const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 const privateKey = process.env.VAPID_PRIVATE_KEY;
@@ -14,13 +14,13 @@ export function vapidPublicKey() {
 
 export function configureWebPush() {
   if (!publicKey || !privateKey) return false;
-  webpush.setVapidDetails(subject, publicKey, privateKey);
+  setVapidDetails(subject, publicKey, privateKey);
   return true;
 }
 
 export async function sendWebPush(subscription: { endpoint: string; p256dh: string; auth: string }, payload: object) {
   if (!configureWebPush()) throw new Error("Web push is not configured.");
-  return webpush.sendNotification(
+  return sendNotification(
     { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
     JSON.stringify(payload)
   );
