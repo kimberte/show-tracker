@@ -175,7 +175,7 @@ export async function GET(request: Request) {
 
     const expertPicksHtml = '<div style="margin-top:28px;background:#ffffff;border:1px solid #e7e9ee;border-radius:12px;padding:18px;">' +
       '<div style="font-size:12px;font-weight:800;letter-spacing:1.2px;color:#f59e0b;text-transform:uppercase;">What our experts are watching this week</div>' +
-      '<div style="font-size:14px;line-height:1.8;color:#151820;margin-top:8px;">MobLand · Crystal Lake · Dark Matter · From · The Diplomat</div>' +
+      '<div style="font-size:14px;line-height:1.8;color:#151820;margin-top:8px;">Explore our latest handpicked shows, refreshed weekly on My TV Tracker.</div>' +
       '<a href="https://mytvtracker.app/#expert-picks-heading" style="font-size:13px;font-weight:800;color:#151820;">Explore Expert Picks →</a></div>';
 
     const hero = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#151820;border-radius:16px;overflow:hidden;">' +
