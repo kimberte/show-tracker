@@ -84,6 +84,15 @@ export default function MyShows() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [shareMessage, setShareMessage] = useState("");
   const [catchUpFirst, setCatchUpFirst] = useState(false);
+  const [catchUpPreferenceKey, setCatchUpPreferenceKey] = useState<string | null>(null);
+
+  function toggleCatchUpPriority() {
+    const next = !catchUpFirst;
+    setCatchUpFirst(next);
+    if (catchUpPreferenceKey) {
+      try { localStorage.setItem(catchUpPreferenceKey, String(next)); } catch { /* Storage may be unavailable. */ }
+    }
+  }
 
   async function load() {
     setLoading(true);
@@ -102,6 +111,9 @@ export default function MyShows() {
     }
 
     setSignedIn(true);
+    const preferenceKey = `mytvtracker:catch-up-first:${user.id}`;
+    setCatchUpPreferenceKey(preferenceKey);
+    try { setCatchUpFirst(localStorage.getItem(preferenceKey) === "true"); } catch { setCatchUpFirst(false); }
 
     const { data, error } = await supabase
       .from("tracked_shows")
@@ -318,7 +330,7 @@ export default function MyShows() {
               <span className="my-shows-sort-label" style={{display:"block",fontSize:14,fontWeight:800,lineHeight:1.3}}>Catch-up priority</span>
               <span className="my-shows-sort-hint" style={{display:"block",fontSize:12,lineHeight:1.4,color:"var(--muted)"}}>{catchUpFirst ? "Most episodes behind first" : "Currently sorted A–Z"}</span>
             </div>
-            <button type="button" role="switch" className={`my-shows-sort-toggle${catchUpFirst ? " active" : ""}`} style={{display:"inline-flex",alignItems:"center",gap:8,flexShrink:0,padding:"8px 0",border:0,background:"transparent"}} aria-checked={catchUpFirst} aria-label="Sort shows by most episodes to catch up on" onClick={() => setCatchUpFirst((current) => !current)}>
+            <button type="button" role="switch" className={`my-shows-sort-toggle${catchUpFirst ? " active" : ""}`} style={{display:"inline-flex",alignItems:"center",gap:8,flexShrink:0,padding:"8px 0",border:0,background:"transparent"}} aria-checked={catchUpFirst} aria-label="Sort shows by most episodes to catch up on" onClick={toggleCatchUpPriority}>
               <span className="my-shows-sort-track"><span className="my-shows-sort-thumb" /></span>
               <span className="my-shows-sort-state">{catchUpFirst ? "On" : "Off"}</span>
             </button>

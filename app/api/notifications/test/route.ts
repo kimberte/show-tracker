@@ -103,8 +103,8 @@ export async function POST() {
     : '<div style="margin-top:28px;background:#ffffff;border:1px solid #e7e9ee;border-radius:12px;padding:16px;color:#68707e;">No upcoming episodes in your selected window.</div>';
 
   const heroText = firstItem
-    ? '<td valign="middle" style="padding-left:18px;"><div style="font-size:12px;font-weight:800;letter-spacing:1.5px;color:#f59e0b;text-transform:uppercase;">Your TV tonight</div><div style="font-size:28px;line-height:1.15;font-weight:900;color:#ffffff;margin-top:6px;">' +
-      escapeHtml(firstItem.show.title) + '</div><div style="font-size:14px;line-height:1.5;color:#c9ced8;margin-top:8px;">' + escapeHtml(firstItem.episode.name) + " · " + escapeHtml(firstItem.episode.airtime || "Time TBA") + "</div></td>"
+    ? '<td valign="middle" style="padding-left:18px;"><div style="font-size:12px;font-weight:800;letter-spacing:1.5px;color:#f59e0b;text-transform:uppercase;">' + (todayItems.length ? "Your TV today" : "Next up") + '</div><div style="font-size:28px;line-height:1.15;font-weight:900;color:#ffffff;margin-top:6px;">' +
+      escapeHtml(firstItem.show.title) + '</div><div style="font-size:14px;line-height:1.5;color:#c9ced8;margin-top:8px;">' + escapeHtml(firstItem.episode.name) + " · " + (todayItems.length ? "" : formatDate(firstItem.episode.airdate || today) + " · ") + escapeHtml(firstItem.episode.airtime || "Time TBA") + "</div></td>"
     : '<td valign="middle" style="padding-left:18px;"><div style="font-size:12px;font-weight:800;letter-spacing:1.5px;color:#f59e0b;text-transform:uppercase;">Your TV roundup</div><div style="font-size:28px;line-height:1.15;font-weight:900;color:#ffffff;margin-top:6px;">Stay on top of your shows.</div></td>';
 
   const hero = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#151820;border-radius:16px;overflow:hidden;"><tr>' +
@@ -121,7 +121,7 @@ export async function POST() {
   const result = await resend.emails.send({
     from: process.env.EMAIL_FROM,
     to: user.email,
-    subject: "Your TV tonight — " + formatDate(today) + " (Test)",
+    subject: (todayItems.length ? "Your TV today — " : "Your TV schedule — ") + formatDate(today) + " (Test)",
     html,
   });
 

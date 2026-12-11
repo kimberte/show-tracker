@@ -45,7 +45,12 @@ export default function EpisodeWatchList({
       list.push(episode);
       map.set(episode.season, list);
     });
-    return Array.from(map.entries()).reverse();
+    const entries = Array.from(map.entries()).reverse();
+    // Keep past seasons chronological; show the most recently aired episode first in the current season.
+    if (entries.length) {
+      entries[0][1].sort((a, b) => (b.airdate || "").localeCompare(a.airdate || "") || b.number - a.number);
+    }
+    return entries;
   }, [aired]);
 
   useEffect(() => {
