@@ -5,15 +5,15 @@ import Link from "next/link";
 import TvBotLoader from "@/components/tv-bot-loader";
 
 // TVMaze IDs are pinned to prevent similarly named series being selected.
-// Editorial review: 2026-12-07. All titles have premiered; notes distinguish completed seasons from weekly releases.
+// Editorial review: 2026-12-14. All titles have premiered; notes distinguish completed seasons from weekly releases.
 const picks=[
+ {"id":48830,"name":"Only Murders in the Building","query":"Only Murders in the Building","note":"Season 6 · New episodes Tuesdays"},
  {"id":56778,"name":"Bad Monkey","query":"Bad Monkey","note":"Season 2 · New episodes Wednesdays"},
  {"id":36672,"name":"Yellowjackets","query":"Yellowjackets","note":"Final season · New episodes Fridays"},
  {"id":78665,"name":"Dexter: Resurrection","query":"Dexter: Resurrection","note":"Season 2 · New episodes Fridays"},
+ {"id":22390,"name":"Strike","query":"Strike","note":"The Running Grave · New season"},
  {"id":66811,"name":"Nocturne","query":"Nocturne","note":"Season 1 · New episodes Fridays"},
- {"id":34685,"name":"The Gilded Age","query":"The Gilded Age","note":"Season 4 · New episodes Sundays"},
  {"id":72427,"name":"The Hunting Wives","query":"The Hunting Wives","note":"Season 2 available · Mystery"},
- {"id":33352,"name":"The Lord of the Rings: The Rings of Power","query":"The Lord of the Rings: The Rings of Power","note":"Season 3 complete · Fantasy"},
  {"id":75026,"name":"MobLand","query":"MobLand","note":"Season 2 complete · Crime"},
  {"id":61315,"name":"Dark Matter","query":"Dark Matter","note":"Season 2 complete · Sci-fi"},
  {"id":64960,"name":"Crystal Lake","query":"Crystal Lake","note":"Season 1 available · Horror"}
