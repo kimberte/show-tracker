@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import TrackButton from "@/components/track-button";
 import TvBotLoader from "@/components/tv-bot-loader";
 import { getSupabase } from "@/lib/supabase";
+import { trackEvent } from "@/lib/analytics";
 
 type Show = { id:number; name:string; premiered?:string|null; genres?:string[]; summary?:string|null; language?:string|null; status?:string|null; rating?:{average?:number|null}; weight?:number; image?:{medium?:string;original?:string}|null; network?:{name?:string;country?:{name?:string}}|null; webChannel?:{name?:string;country?:{name?:string}}|null; _nextAirdate?:string|null };
 const clean = (s?:string|null) => (s||"").replace(/<[^>]+>/g," ").replace(/&[^;]+;/g," ").replace(/\s+/g," ").trim();
@@ -20,6 +21,13 @@ function rank(candidate:Show, liked:Show[]) {
  return {score:best+(candidate.rating?.average||0)*.15+(candidate.weight||0)*.002,reason};
 }
 export default function RecommendationLab() {
+ const [view,setView]=useState<"grid"|"swipe">("grid");
+ const [allTrackedIds,setAllTrackedIds]=useState<number[]>([]);
+ const [swipeBusy,setSwipeBusy]=useState(false);
+ const swipeLock=useRef(false);
+ const gesture=useRef<{x:number;y:number;id:number}|null>(null);
+ const [drag,setDrag]=useState(0);
+ const [swipeNotice,setSwipeNotice]=useState("");
  const [selected,setSelected]=useState<Show[]>([]);
  const [query,setQuery]=useState("");
  const [searchResults,setSearchResults]=useState<Show[]>([]);
@@ -76,7 +84,7 @@ export default function RecommendationLab() {
       try{const r=await fetch("/api/lab/recommendation-show?id="+id);return r.ok?await r.json():null;}catch{return null;}
      }));
      const {data:excluded,error:excludedError}=await supabase.from("recommendation_dismissals").select("tvmaze_show_id,show_title").eq("user_id",user.id);
-     if(active){setSignedIn(true);setTracked(loaded.filter(Boolean));if(ids.length)setMode("tracked");if(!excludedError)setHidden((excluded||[]).map((x:any)=>({id:Number(x.tvmaze_show_id),name:x.show_title||"Unknown show"})));else setFeedback("Could not load saved hidden shows.");}
+     if(active){setSignedIn(true);setAllTrackedIds(ids);setTracked(loaded.filter(Boolean));if(ids.length)setMode("tracked");if(!excludedError)setHidden((excluded||[]).map((x:any)=>({id:Number(x.tvmaze_show_id),name:x.show_title||"Unknown show"})));else setFeedback("Could not load saved hidden shows.");}
     }
    }catch{ /* Guests can still choose shows. */ }
    if(active)setLoading(false);
@@ -92,11 +100,37 @@ export default function RecommendationLab() {
  const seeds=mode==="tracked"?tracked:selected;
  const recommendations=useMemo(()=>{
   if(!seeds.length)return [];
-  const excluded=new Set([...tracked,...selected,...hidden].map(s=>s.id));
+  const excluded=new Set([...allTrackedIds,...[...tracked,...selected,...hidden].map(s=>s.id)]);
   return candidates.filter(s=>!excluded.has(s.id)&&s.language==="English"&&(s.genres||[]).length>0&&(yearFilter==="all"||(s.premiered&&Number(s.premiered.slice(0,4))>=Number(yearFilter))))
    .map(s=>({...s,...rank(s,seeds)})).filter(s=>s.score>=5)
    .sort((a,b)=>((b.score+(refreshCycle%4)*((b.id%7)/20))-(a.score+(refreshCycle%4)*((a.id%7)/20)))).slice(0,showMore?36:12);
- },[candidates,seeds,selected,tracked,hidden,showMore,refreshCycle,yearFilter]);
+ },[candidates,seeds,selected,tracked,hidden,showMore,refreshCycle,yearFilter,allTrackedIds]);
+ const current=recommendations[0];
+ async function swipeDecision(show:Show,direction:"left"|"right"){
+  if(swipeLock.current)return;
+  swipeLock.current=true;setSwipeBusy(true);setDrag(0);setSwipeNotice("");
+  try{
+   if(direction==="left"){
+    await dismiss(show);
+   }else{
+    if(!signedIn){setSwipeNotice("Sign in to track this show.");return;}
+    const db=getSupabase();const {data:{user},error:authError}=await db.auth.getUser();
+    if(authError||!user)throw Error("Sign in again to track shows.");
+    const saved=await db.from("shows").upsert({tvmaze_id:show.id,title:show.name},{onConflict:"tvmaze_id"});
+    if(saved.error)throw saved.error;
+    const result=await db.from("shows").select("id").eq("tvmaze_id",show.id).single();
+    if(result.error||!result.data)throw Error("Could not save show.");
+    const link=await db.from("tracked_shows").upsert({user_id:user.id,show_id:result.data.id},{onConflict:"user_id,show_id"});
+    if(link.error)throw link.error;
+    setAllTrackedIds(ids=>[...new Set([...ids,show.id])]);
+    setTracked(prev=>prev.some(s=>s.id===show.id)?prev:[...prev,show]);
+    setSwipeNotice("Added "+show.name+" to My Shows.");
+    window.dispatchEvent(new CustomEvent("mytvtracker:tracked-show-changed",{detail:{showId:show.id}}));
+    try{trackEvent("track_show",{show_id:show.id,show_name:show.name});}catch{}
+   }
+  }catch(e){setSwipeNotice(e instanceof Error?e.message:"Could not save your choice. Please try again.");}
+  finally{swipeLock.current=false;setSwipeBusy(false);}
+ }
  return <div className="recommendation-lab-layout">
   <section className="panel recommendation-controls" style={{padding:24}}>
    <h2 style={{marginTop:0}}>Find your next show</h2>
@@ -125,7 +159,35 @@ export default function RecommendationLab() {
    {!!seeds.length&&!loading&&<p className="muted">Based on your shows.</p>}
    {!!seeds.length&&!loading&&!recommendations.length&&<p className="muted">No close matches in our current discovery catalogue. Try choosing shows with different genres.</p>}
    <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",margin:"14px 0 20px"}}><label htmlFor="recommendation-year" className="muted">Originally premiered</label><select id="recommendation-year" value={yearFilter} onChange={e=>{setYearFilter(e.target.value);setShowMore(false)}} style={{padding:"10px 12px",borderRadius:9}}><option value="all">Any year</option><option value="2020">2020 or newer</option><option value="2023">2023 or newer</option><option value="2025">2025 or newer</option></select></div>
-   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(190px,1fr))",gap:16}}>
+   <div role="group" aria-label="Recommendation view" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:18}}>
+    <button type="button" className="nav-pill" aria-pressed={view==="grid"} style={{padding:"10px 15px",border:view==="grid"?"2px solid var(--accent)":"1px solid var(--line)"}} disabled={swipeBusy} onClick={()=>setView("grid")}>Grid</button>
+    <button type="button" className="nav-pill" aria-pressed={view==="swipe"} style={{padding:"10px 15px",border:view==="swipe"?"2px solid var(--accent)":"1px solid var(--line)"}} disabled={swipeBusy} onClick={()=>setView("swipe")}>Swipe to Discover</button>
+   </div>
+   {view==="swipe"&&<section aria-label="Swipe to Discover" style={{maxWidth:440,margin:"0 auto 24px"}}>
+    <p className="muted" style={{textAlign:"center"}}>Swipe left to pass or right to track. You can also use the buttons below.</p>
+    {swipeNotice&&<p role="status" style={{textAlign:"center"}}>{swipeNotice} {swipeNotice==="Sign in to track this show."&&<Link className="accent" href="/login?next=%2Fdiscover">Sign in</Link>}</p>}
+    {current&&!loading&&<article key={current.id} className="panel" style={{padding:12,overflow:"hidden",opacity:swipeBusy ? 0.75 : 1}}>
+     <div style={{position:"relative",touchAction:"pan-y",userSelect:"none",transform:"translateX("+drag+"px) rotate("+drag/22+"deg)",transition:gesture.current?"none":"transform 160ms ease",cursor:"grab"}}
+      onPointerDown={e=>{if(swipeBusy||!e.isPrimary||e.button!==0)return;gesture.current={x:e.clientX,y:e.clientY,id:e.pointerId};e.currentTarget.setPointerCapture(e.pointerId);}}
+      onPointerMove={e=>{const g=gesture.current;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dx)>Math.abs(dy))setDrag(Math.max(-120,Math.min(120,dx)));}}
+      onPointerCancel={()=>{gesture.current=null;setDrag(0)}}
+      onLostPointerCapture={()=>{gesture.current=null;setDrag(0)}}
+      onPointerUp={e=>{const g=gesture.current;gesture.current=null;setDrag(0);if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.4)void swipeDecision(current,dx>0?"right":"left");}}>
+      {current.image?.original||current.image?.medium?<img draggable={false} src={current.image.original||current.image.medium} alt={current.name+" poster"} style={{width:"100%",height:"min(45vh, 360px)",objectFit:"contain",borderRadius:10,background:"#131722",display:"block"}}/>:<div style={{height:220,display:"grid",placeItems:"center",background:"#1b2635",borderRadius:10}}>No poster</div>}
+      {Math.abs(drag)>28&&<strong aria-hidden="true" style={{position:"absolute",top:18,left:18,padding:"8px 12px",borderRadius:8,background:drag>0?"#166534":"#991b1b",color:"white"}}>{drag>0?"TRACK":"PASS"}</strong>}
+      <h3 style={{margin:"14px 0 5px",fontSize:23}}>{current.name}</h3>
+      <p className="muted" style={{margin:"0 0 10px",fontSize:13}}>{[current.premiered?.slice(0,4),current.network?.name||current.webChannel?.name,...(current.genres||[]).slice(0,2)].filter(Boolean).join(" · ")}</p>
+      <p className="accent" style={{fontSize:13,fontWeight:700}}>Because you like {current.reason}</p>
+      <p className="muted" style={{fontSize:14,lineHeight:1.5}}>{clean(current.summary).slice(0,260)}{clean(current.summary).length>260?"…":""}</p>
+     </div>
+     <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginTop:12}}>
+      <button className="nav-pill" type="button" disabled={swipeBusy} onClick={()=>void swipeDecision(current,"left")} style={{padding:14,border:"1px solid #e57373",fontWeight:800}}>✕ Pass</button>
+      <button className="nav-pill" type="button" disabled={swipeBusy} onClick={()=>void swipeDecision(current,"right")} style={{padding:14,border:"1px solid #65cc92",fontWeight:800}}>{swipeBusy?"Saving…":"+ Track show"}</button>
+     </div>
+     <div style={{display:"flex",gap:12,justifyContent:"center",flexWrap:"wrap",margin:"14px 0 4px"}}><Link className="accent" href={"/show/"+current.id}>Show details</Link><a className="accent" href={"https://www.youtube.com/results?search_query="+encodeURIComponent(current.name+" official trailer")} target="_blank" rel="noopener noreferrer">Find trailer</a></div>
+    </article>}
+   </section>}
+   {view==="grid"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(190px,1fr))",gap:16}}>
     {recommendations.map(s=><article key={s.id} className="panel" style={{padding:12,display:"flex",flexDirection:"column",gap:9}}>
      <Link href={"/show/"+s.id} style={{textDecoration:"none",color:"inherit"}}>{s.image?.medium?<img src={s.image.original||s.image.medium} alt={s.name+" poster"} loading="lazy" style={{width:"100%",aspectRatio:"2/3",objectFit:"cover",borderRadius:10}}/>:<div style={{aspectRatio:"2/3",display:"grid",placeItems:"center",background:"#1b2635",borderRadius:10}}>No poster</div>}<h3 style={{margin:"10px 0 0",fontSize:17}}>{s.name}</h3><span className="muted" style={{display:"block",fontSize:13,marginTop:4}}>First aired: {s.premiered?.slice(0,4)||"Year unknown"}</span></Link>
      <div style={{fontSize:12,color:"#f59e0b",fontWeight:700}}>Because you like {s.reason}</div>
@@ -133,8 +195,8 @@ export default function RecommendationLab() {
      <div style={{fontSize:12}}>{(s.genres||[]).slice(0,3).join(" · ")}</div>
      <div className="recommendation-card-actions"><TrackButton showId={s.id} title={s.name} compact/><a className="nav-pill recommendation-trailer-link" href={"https://www.youtube.com/results?search_query="+encodeURIComponent(s.name+" official trailer")} target="_blank" rel="noopener noreferrer" aria-label={"Find trailer for "+s.name}>▶ Find Trailer</a></div><button type="button" onClick={()=>dismiss(s)} aria-label={"Not interested in "+s.name} style={{padding:"9px 12px",border:"1px solid var(--line)",borderRadius:9,background:"transparent",color:"inherit",cursor:"pointer",fontWeight:700}}>✕ Not interested</button>
     </article>)}
-   </div>
-   {recommendations.length>=12&&!showMore&&<button type="button" onClick={()=>setShowMore(true)} className="nav-pill" style={{marginTop:20,padding:12,cursor:"pointer"}}>Show more recommendations</button>}
+   </div>}
+   {view==="grid"&&recommendations.length>=12&&!showMore&&<button type="button" onClick={()=>setShowMore(true)} className="nav-pill" style={{marginTop:20,padding:12,cursor:"pointer"}}>Show more recommendations</button>}
   </section>
  </div>;
 }
