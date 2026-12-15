@@ -7,7 +7,7 @@ function slugify(value: string) {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const staticRoutes = ["/", "/discover", "/tv-tonight", "/tv-this-week", "/new-episodes", "/new-and-upcoming"];
+  const staticRoutes = ["/", "/discover", "/tv-tonight", "/tv-this-week", "/new-episodes", "/new-and-upcoming", "/blog", "/blog/frisco-king-release-date-cast-episode-schedule"];
   let shows: any[] = [];
 
   try {
