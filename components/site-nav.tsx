@@ -103,7 +103,7 @@ export default function SiteNav() {
               </button>
             </div>
             <div className="mobile-nav-list">
-              {links.map((link) => (
+              {[...links.slice(0, 4), { href: "/blog", label: "Blog" }, ...links.slice(4)].map((link) => (
                 <Link
                   key={link.href}
                   className={`mobile-nav-link${isActive(link.href) ? " active" : ""}`}
