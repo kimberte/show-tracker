@@ -30,6 +30,8 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
  const [view,setView]=useState<"grid"|"swipe">(home?"swipe":"grid");
  const [guest,setGuest]=useState<GuestState>({picks:[],count:0,prompted:false});
  const [showPrompt,setShowPrompt]=useState(false);
+ const promptRef=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(showPrompt)promptRef.current?.scrollIntoView({block:"center",behavior:"auto"});},[showPrompt]);
  const [authReady,setAuthReady]=useState(false);
  const [syncError,setSyncError]=useState("");
  const [syncing,setSyncing]=useState(false);
@@ -190,9 +192,10 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
   }catch(e){setSwipeNotice(e instanceof Error?e.message:"Could not save your choice. Please try again.");}
   finally{swipeLock.current=false;setSwipeBusy(false);}
  }
+ const Controls=home?"details":"section";
  return <div className="recommendation-lab-layout">
-  <section className="panel recommendation-controls" style={{padding:24}}>
-   <h2 style={{marginTop:0}}>{home?"Make it personal":"Find your next show"}</h2>
+  <Controls className="panel recommendation-controls" style={{padding:home?14:24}}>
+   {home?<summary style={{cursor:"pointer",fontWeight:700}}>Personalize your recommendations (optional)</summary>:<h2 style={{marginTop:0}}>Find your next show</h2>}
    <div style={{display:"flex",flexWrap:"wrap",gap:10,marginBottom:18}}>
     {signedIn&&<button type="button" onClick={()=>{setMode("tracked");setShowMore(false)}} className="nav-pill" style={{border:mode==="tracked"?"2px solid #f59e0b":"1px solid #777",padding:"10px 16px",cursor:"pointer"}}>Based on Shows I’m Watching Now ({tracked.length})</button>}
     <button type="button" onClick={()=>{setMode("pick");setShowMore(false)}} className="nav-pill" style={{border:mode==="pick"?"2px solid #f59e0b":"1px solid #777",padding:"10px 16px",cursor:"pointer"}}>Based on Shows I Love(d)</button>
@@ -205,11 +208,12 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
     {selected.length>0&&<p className="muted" style={{fontSize:13,marginTop:12}}>Your picks won’t be added to My Shows.</p>}
     <div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:16}}>{selected.map(s=><button type="button" key={s.id} onClick={()=>setSelected(a=>a.filter(x=>x.id!==s.id))} style={{padding:"9px 12px",border:"1px solid #f59e0b",borderRadius:30,background:"var(--panel)",color:"inherit",cursor:"pointer"}}>{s.name} ×</button>)}</div>
    </div>:<p className="muted">Inspired by your tracked shows. <Link href="/my-shows" className="accent">Manage My Shows</Link></p>}
-   {loading&&<TvBotLoader label="Tuning your recommendations…"/>}
-   {error&&<p role="alert" className="muted">{error}</p>}
-  </section>
+   {!home&&loading&&<TvBotLoader label="Tuning your recommendations…"/>}
+   {!home&&error&&<p role="alert" className="muted">{error}</p>}
+  </Controls>
   <section>
-   <h2>{seeds.length?"Recommended for you":home?"Your next favourite show":"Your recommendations will appear here"}</h2>
+   <h2>{seeds.length?"Recommended for you":home?"Start swiping":view==="swipe"?"Discover shows":"Your recommendations will appear here"}</h2>
+   {home&&loading&&<TvBotLoader label="Tuning your recommendations…"/>}{home&&error&&<p role="alert">{error}</p>}
    {syncing&&<p role="status">Saving your guest picks to My Shows…</p>}
    {syncError&&<p role="alert">{syncError} <button type="button" className="nav-pill" onClick={()=>setRetrySync(v=>v+1)}>Retry sync</button></p>}
    {authReady&&!signedIn&&(view==="swipe"||home)&&<div className="panel" style={{padding:16,marginBottom:14}}>
@@ -218,7 +222,7 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
     {guest.picks.length>0&&<details style={{marginBottom:12}}><summary>View saved picks</summary><ul>{guest.picks.map(s=><li key={s.id}><Link href={"/show/"+s.id}>{s.name}</Link></li>)}</ul></details>}
     <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>{guest.picks.length>0&&<Link className="accent" href="/login?mode=register&next=%2F%23swipe-discover" onClick={()=>trackEvent("guest_swipe_signup_click",{saved_count:guest.picks.length})}>Save to a free account</Link>}<Link className="accent" href="/login?next=%2F%23swipe-discover">Sign in</Link></div>
    </div>}
-   {showPrompt&&!signedIn&&<div role="region" aria-label="Save your discoveries" className="panel" style={{padding:20,border:"2px solid var(--accent)",marginBottom:16}}>
+   {showPrompt&&!signedIn&&<div ref={promptRef} role="region" aria-label="Save your discoveries" className="panel" style={{padding:20,border:"2px solid var(--accent)",marginBottom:16}}>
     <h3 style={{marginTop:0}}>Enjoying your discoveries?</h3><p>You've swiped through {guest.count} shows{guest.picks.length?(" and saved "+guest.picks.length):""}. Create a free account to keep your picks and continue discovering.</p>
     <div style={{display:"flex",gap:12,flexWrap:"wrap"}}><Link className="primary-button" href="/login?mode=register&next=%2F%23swipe-discover">Save my picks</Link><Link className="nav-pill" href="/login?next=%2F%23swipe-discover" style={{padding:10}}>Sign in</Link><button className="nav-pill" style={{padding:10}} type="button" onClick={()=>setShowPrompt(false)}>Keep discovering</button></div>
    </div>}
