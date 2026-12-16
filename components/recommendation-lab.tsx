@@ -91,6 +91,7 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
     const supabase=getSupabase();
     const {data:{user}}=await supabase.auth.getUser();
     if(user){
+     if(active)setSignedIn(true);
      const {data:rows,error:dbError}=await supabase.from("tracked_shows").select("show:shows(tvmaze_id,title)").eq("user_id",user.id);
      if(dbError)throw dbError;
      const ids=(rows||[]).map((row:any)=>Number((Array.isArray(row.show)?row.show[0]:row.show)?.tvmaze_id)).filter(Boolean);
@@ -106,7 +107,7 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
   load();return()=>{active=false};
  },[refreshCycle]);
  useEffect(()=>{
-  if(!signedIn||syncLock.current)return;
+  if(!signedIn||!authReady||syncLock.current)return;
   const pending=readGuest();if(!pending.picks.length)return;
   syncLock.current=true;setSyncing(true);setSyncError("");
   (async()=>{
@@ -132,21 +133,21 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
    }catch{setSyncError("Some picks could not be synced. They are still saved on this device. Try again.");}
    finally{syncLock.current=false;setSyncing(false);}
   })();
- },[signedIn,retrySync]);
+ },[signedIn,authReady,retrySync]);
  useEffect(()=>{
   if(query.trim().length<2){setSearchResults([]);setSearching(false);return;}
   const controller=new AbortController();setSearching(true);
   const t=setTimeout(()=>{fetch("/api/lab/recommendation-search?q="+encodeURIComponent(query.trim()),{signal:controller.signal}).then(r=>r.ok?r.json():[]).then(d=>setSearchResults(d)).catch(()=>{}).finally(()=>setSearching(false));},300);
   return()=>{clearTimeout(t);controller.abort()};
  },[query]);
- const seeds=mode==="tracked"?tracked:selected.length?selected:home?guest.picks:[];
+ const seeds=mode==="tracked"?tracked:selected.length?selected:guest.picks;
  const recommendations=useMemo(()=>{
-  if(!seeds.length&&!home)return [];
+  if(!seeds.length&&!home&&view!=="swipe")return [];
   const excluded=new Set([...allTrackedIds,...[...tracked,...selected,...hidden,...guest.picks].map(s=>s.id)]);
   return candidates.filter(s=>!excluded.has(s.id)&&s.language==="English"&&(s.genres||[]).length>0&&(yearFilter==="all"||(s.premiered&&Number(s.premiered.slice(0,4))>=Number(yearFilter))))
-   .map(s=>({...s,...(seeds.length?rank(s,seeds):{score:(s.rating?.average||0)+(s.weight||0)*.02,reason:"Popular discovery pick"})})).filter(s=>!seeds.length||s.score>=5)
+   .map(s=>({...s,...(seeds.length?rank(s,seeds):{score:(s.rating?.average||0)+(s.weight||0)*.02,reason:"Popular discovery pick"})})).filter(s=>home||view==="swipe"||!seeds.length||s.score>=5)
    .sort((a,b)=>((b.score+(refreshCycle%4)*((b.id%7)/20))-(a.score+(refreshCycle%4)*((a.id%7)/20)))).slice(0,showMore?36:12);
- },[candidates,seeds,selected,tracked,hidden,showMore,refreshCycle,yearFilter,allTrackedIds,guest.picks,home]);
+ },[candidates,seeds,selected,tracked,hidden,showMore,refreshCycle,yearFilter,allTrackedIds,guest.picks,home,view]);
  const current=recommendations[0];
  async function swipeDecision(show:Show,direction:"left"|"right"){
   if(swipeLock.current||!authReady||syncing)return;
@@ -213,9 +214,9 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
    {syncError&&<p role="alert">{syncError} <button type="button" className="nav-pill" onClick={()=>setRetrySync(v=>v+1)}>Retry sync</button></p>}
    {authReady&&!signedIn&&(view==="swipe"||home)&&<div className="panel" style={{padding:16,marginBottom:14}}>
     <strong>{guest.picks.length} {guest.picks.length===1?"show":"shows"} saved · {guest.count} swipes</strong>
-    <p className="muted" style={{margin:"8px 0"}}>Your picks are stored on this device. Create a free account or sign in to keep them across devices and get episode alerts.</p>
+    <p className="muted" style={{margin:"8px 0"}}>{guest.picks.length?"Saved on this device. Sign in anytime to keep your picks across devices.":"Start swiping — no account needed."}</p>
     {guest.picks.length>0&&<details style={{marginBottom:12}}><summary>View saved picks</summary><ul>{guest.picks.map(s=><li key={s.id}><Link href={"/show/"+s.id}>{s.name}</Link></li>)}</ul></details>}
-    <div style={{display:"flex",gap:12,flexWrap:"wrap"}}><Link className="primary-button" href="/login?mode=register&next=%2F%23swipe-discover" onClick={()=>trackEvent("guest_swipe_signup_click",{saved_count:guest.picks.length})}>Create free account</Link><Link className="nav-pill" href="/login?next=%2F%23swipe-discover" style={{padding:10}}>Sign in</Link></div>
+    <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>{guest.picks.length>0&&<Link className="accent" href="/login?mode=register&next=%2F%23swipe-discover" onClick={()=>trackEvent("guest_swipe_signup_click",{saved_count:guest.picks.length})}>Save to a free account</Link>}<Link className="accent" href="/login?next=%2F%23swipe-discover">Sign in</Link></div>
    </div>}
    {showPrompt&&!signedIn&&<div role="region" aria-label="Save your discoveries" className="panel" style={{padding:20,border:"2px solid var(--accent)",marginBottom:16}}>
     <h3 style={{marginTop:0}}>Enjoying your discoveries?</h3><p>You've swiped through {guest.count} shows{guest.picks.length?(" and saved "+guest.picks.length):""}. Create a free account to keep your picks and continue discovering.</p>
@@ -225,9 +226,9 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
    {feedback&&<p role="alert" className="muted">{feedback}</p>}
    {hiddenLoaded&&hidden.length>0&&<div style={{marginBottom:18}}><button type="button" onClick={()=>setShowHidden(v=>!v)} className="nav-pill" style={{padding:"9px 13px",cursor:"pointer"}}>{showHidden?"Hide list":"Manage hidden shows"} ({hidden.length})</button>
     {showHidden&&<div className="panel" style={{marginTop:10,padding:15,display:"flex",gap:10,flexWrap:"wrap"}}>{hidden.map(s=><button type="button" key={s.id} onClick={()=>restore(s)} style={{padding:"9px 12px",border:"1px solid var(--line)",borderRadius:9,background:"var(--panel)",color:"inherit",cursor:"pointer"}}>{s.name} · Restore</button>)}</div>}</div>}
-   {!seeds.length&&!home&&<p className="muted">{mode==="tracked"?"No tracked shows were found. Choose a few favourites instead.":"Choose shows you love or loved above to discover similar series — whether they are still airing or have ended."}</p>}
+   {!seeds.length&&!home&&view!=="swipe"&&<p className="muted">{mode==="tracked"?"No tracked shows were found. Choose a few favourites instead.":"Choose shows you love or loved above to discover similar series — whether they are still airing or have ended."}</p>}
    {!!seeds.length&&!loading&&<p className="muted">Based on your shows.</p>}
-   {(!!seeds.length||home)&&!loading&&!recommendations.length&&<p className="muted">No close matches in our current discovery catalogue. Try choosing shows with different genres.</p>}
+   {(!!seeds.length||home||view==="swipe")&&!loading&&!recommendations.length&&<p className="muted">No close matches in our current discovery catalogue. Try choosing shows with different genres.</p>}
    <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",margin:"14px 0 20px"}}><label htmlFor="recommendation-year" className="muted">Originally premiered</label><select id="recommendation-year" value={yearFilter} onChange={e=>{setYearFilter(e.target.value);setShowMore(false)}} style={{padding:"10px 12px",borderRadius:9}}><option value="all">Any year</option><option value="2020">2020 or newer</option><option value="2023">2023 or newer</option><option value="2025">2025 or newer</option></select></div>
    <div role="group" aria-label="Recommendation view" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:18}}>
     <button type="button" className="nav-pill" aria-pressed={view==="grid"} style={{padding:"10px 15px",border:view==="grid"?"2px solid var(--accent)":"1px solid var(--line)"}} disabled={swipeBusy} onClick={()=>setView("grid")}>Grid</button>
@@ -247,7 +248,7 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
       {Math.abs(drag)>28&&<strong aria-hidden="true" style={{position:"absolute",top:18,left:18,padding:"8px 12px",borderRadius:8,background:drag>0?"#166534":"#991b1b",color:"white"}}>{drag>0?(signedIn?"TRACK":"SAVE"):"PASS"}</strong>}
       <h3 style={{margin:"14px 0 5px",fontSize:23}}>{current.name}</h3>
       <p className="muted" style={{margin:"0 0 10px",fontSize:13}}>{[current.premiered?.slice(0,4),current.network?.name||current.webChannel?.name,...(current.genres||[]).slice(0,2)].filter(Boolean).join(" · ")}</p>
-      <p className="accent" style={{fontSize:13,fontWeight:700}}>{seeds.length?"Because you like "+current.reason:current.reason}</p>
+      <p className="accent" style={{fontSize:13,fontWeight:700}}>{seeds.length&&current.score>=5?"Because you like "+current.reason:"Discovery pick"}</p>
       <p className="muted" style={{fontSize:14,lineHeight:1.5}}>{clean(current.summary).slice(0,260)}{clean(current.summary).length>260?"…":""}</p>
      </div>
      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginTop:12}}>
@@ -260,7 +261,7 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
    {view==="grid"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(190px,1fr))",gap:16}}>
     {recommendations.map(s=><article key={s.id} className="panel" style={{padding:12,display:"flex",flexDirection:"column",gap:9}}>
      <Link href={"/show/"+s.id} style={{textDecoration:"none",color:"inherit"}}>{s.image?.medium?<img src={s.image.original||s.image.medium} alt={s.name+" poster"} loading="lazy" style={{width:"100%",aspectRatio:"2/3",objectFit:"cover",borderRadius:10}}/>:<div style={{aspectRatio:"2/3",display:"grid",placeItems:"center",background:"#1b2635",borderRadius:10}}>No poster</div>}<h3 style={{margin:"10px 0 0",fontSize:17}}>{s.name}</h3><span className="muted" style={{display:"block",fontSize:13,marginTop:4}}>First aired: {s.premiered?.slice(0,4)||"Year unknown"}</span></Link>
-     <div style={{fontSize:12,color:"#f59e0b",fontWeight:700}}>{seeds.length?"Because you like "+s.reason:s.reason}</div>
+     <div style={{fontSize:12,color:"#f59e0b",fontWeight:700}}>{seeds.length&&s.score>=5?"Because you like "+s.reason:"Discovery pick"}</div>
      <p className="muted" style={{fontSize:13,lineHeight:1.5,margin:0,flex:1}}>{clean(s.summary).slice(0,145)}{clean(s.summary).length>145?"…":""}</p>
      <div style={{fontSize:12}}>{(s.genres||[]).slice(0,3).join(" · ")}</div>
      <div className="recommendation-card-actions"><TrackButton showId={s.id} title={s.name} compact/><a className="nav-pill recommendation-trailer-link" href={"https://www.youtube.com/results?search_query="+encodeURIComponent(s.name+" official trailer")} target="_blank" rel="noopener noreferrer" aria-label={"Find trailer for "+s.name}>▶ Find Trailer</a></div><button type="button" onClick={()=>dismiss(s)} aria-label={"Not interested in "+s.name} style={{padding:"9px 12px",border:"1px solid var(--line)",borderRadius:9,background:"transparent",color:"inherit",cursor:"pointer",fontWeight:700}}>✕ Not interested</button>
