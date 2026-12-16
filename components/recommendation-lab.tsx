@@ -21,6 +21,7 @@ function rank(candidate:Show, liked:Show[]) {
  return {score:best+(candidate.rating?.average||0)*.15+(candidate.weight||0)*.002,reason};
 }
 const GUEST_KEY="mytvtracker:guest-swipe-v1";
+const GUEST_SWIPE_LIMIT=25;
 type GuestState={picks:Show[];count:number;prompted:boolean};
 function readGuest():GuestState {
  try{const s=JSON.parse(localStorage.getItem(GUEST_KEY)||"{}");return {picks:Array.isArray(s.picks)?s.picks.filter((x:Show)=>Number.isInteger(x?.id)&&typeof x?.name==="string"):[],count:Number.isSafeInteger(s.count)&&s.count>=0?s.count:0,prompted:s.prompted===true};}catch{return {picks:[],count:0,prompted:false};}
@@ -61,7 +62,12 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
  const [feedback,setFeedback]=useState("");
  const [hiddenLoaded,setHiddenLoaded]=useState(false);
  const [refreshCycle,setRefreshCycle]=useState(0);
- useEffect(()=>{setGuest(readGuest());},[]);
+ useEffect(()=>{
+  const refresh=()=>setGuest(readGuest());
+  const onStorage=(event:StorageEvent)=>{if(event.key===GUEST_KEY||event.key===null)refresh();};
+  refresh();window.addEventListener("storage",onStorage);window.addEventListener("focus",refresh);window.addEventListener("pageshow",refresh);
+  return()=>{window.removeEventListener("storage",onStorage);window.removeEventListener("focus",refresh);window.removeEventListener("pageshow",refresh);};
+ },[]);
  useEffect(()=>{try{const key="mytvtracker:recommendation-visits";const count=Number(localStorage.getItem(key)||"0")+1;localStorage.setItem(key,String(count));setRefreshCycle(Math.floor(count/5));}catch{}},[]);
  useEffect(()=>{try{const stored=JSON.parse(localStorage.getItem("mytvtracker:recommendation-hidden")||"[]");if(Array.isArray(stored))setHidden(stored.filter(x=>Number.isInteger(x.id)&&typeof x.name==="string"));}catch{}setHiddenLoaded(true)},[]);
  async function dismiss(show:Show) {
@@ -151,14 +157,16 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
    .sort((a,b)=>((b.score+(refreshCycle%4)*((b.id%7)/20))-(a.score+(refreshCycle%4)*((a.id%7)/20)))).slice(0,showMore?36:12);
  },[candidates,seeds,selected,tracked,hidden,showMore,refreshCycle,yearFilter,allTrackedIds,guest.picks,home,view]);
  const current=recommendations[0];
+ const guestLocked=authReady&&!signedIn&&guest.count>=GUEST_SWIPE_LIMIT;
  async function swipeDecision(show:Show,direction:"left"|"right"){
   if(swipeLock.current||!authReady||syncing)return;
   swipeLock.current=true;setSwipeBusy(true);setDrag(0);setSwipeNotice("");
   try{
    if(!signedIn){
     const previous=readGuest();
+    if(previous.count>=GUEST_SWIPE_LIMIT){setGuest(previous);setShowPrompt(true);return;}
     const next={...previous,count:previous.count+1,picks:direction==="right"&&!previous.picks.some(s=>s.id===show.id)?[...previous.picks,show]:previous.picks};
-    const trigger=next.count>=25&&!next.prompted;
+    const trigger=next.count>=GUEST_SWIPE_LIMIT;
     if(trigger)next.prompted=true;
     if(direction==="left"){
      const updated=[...hidden.filter(x=>x.id!==show.id),{id:show.id,name:show.name}];
@@ -217,14 +225,14 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
    {syncing&&<p role="status">Saving your guest picks to My Shows…</p>}
    {syncError&&<p role="alert">{syncError} <button type="button" className="nav-pill" onClick={()=>setRetrySync(v=>v+1)}>Retry sync</button></p>}
    {authReady&&!signedIn&&(view==="swipe"||home)&&<div className="panel" style={{padding:16,marginBottom:14}}>
-    <strong>{guest.picks.length} {guest.picks.length===1?"show":"shows"} saved · {guest.count} swipes</strong>
+    <strong>{guest.picks.length} {guest.picks.length===1?"show":"shows"} saved · {Math.min(guest.count,GUEST_SWIPE_LIMIT)} / {GUEST_SWIPE_LIMIT} free swipes</strong>
     <p className="muted" style={{margin:"8px 0"}}>{guest.picks.length?"Saved on this device. Sign in anytime to keep your picks across devices.":"Start swiping — no account needed."}</p>
     {guest.picks.length>0&&<details style={{marginBottom:12}}><summary>View saved picks</summary><ul>{guest.picks.map(s=><li key={s.id}><Link href={"/show/"+s.id}>{s.name}</Link></li>)}</ul></details>}
     <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>{guest.picks.length>0&&<Link className="accent" href="/login?mode=register&next=%2F%23swipe-discover" onClick={()=>trackEvent("guest_swipe_signup_click",{saved_count:guest.picks.length})}>Save to a free account</Link>}<Link className="accent" href="/login?next=%2F%23swipe-discover">Sign in</Link></div>
    </div>}
-   {showPrompt&&!signedIn&&<div ref={promptRef} role="region" aria-label="Save your discoveries" className="panel" style={{padding:20,border:"2px solid var(--accent)",marginBottom:16}}>
-    <h3 style={{marginTop:0}}>Enjoying your discoveries?</h3><p>You've swiped through {guest.count} shows{guest.picks.length?(" and saved "+guest.picks.length):""}. Create a free account to keep your picks and continue discovering.</p>
-    <div style={{display:"flex",gap:12,flexWrap:"wrap"}}><Link className="primary-button" href="/login?mode=register&next=%2F%23swipe-discover">Save my picks</Link><Link className="nav-pill" href="/login?next=%2F%23swipe-discover" style={{padding:10}}>Sign in</Link><button className="nav-pill" style={{padding:10}} type="button" onClick={()=>setShowPrompt(false)}>Keep discovering</button></div>
+   {guestLocked&&(view==="swipe"||showPrompt)&&<div ref={promptRef} role="region" aria-label="Save your discoveries" className="panel" style={{padding:20,border:"2px solid var(--accent)",marginBottom:16}}>
+    <h3 style={{marginTop:0}}>Ready to keep discovering?</h3><p>You've used your 25 free swipes{guest.picks.length?(" and saved "+guest.picks.length):""}. Create a free account or sign in to unlock unlimited swipes and keep your saved picks.</p>
+    <div style={{display:"flex",gap:12,flexWrap:"wrap"}}><Link className="primary-button" href="/login?mode=register&next=%2F%23swipe-discover">Save my picks</Link><Link className="nav-pill" href="/login?next=%2F%23swipe-discover" style={{padding:10}}>Sign in</Link><button className="nav-pill" style={{padding:10}} type="button" onClick={()=>{setShowPrompt(false);setView("grid")}}>Browse shows instead</button></div>
    </div>}
    {lastHidden&&<p role="status" className="muted">Hidden <strong>{lastHidden.name}</strong>. <button type="button" onClick={()=>restore(lastHidden)} className="accent" style={{background:"none",border:0,cursor:"pointer",fontWeight:800}}>Undo</button></p>}
    {feedback&&<p role="alert" className="muted">{feedback}</p>}
@@ -239,9 +247,9 @@ export default function RecommendationLab({home=false}:{home?:boolean}={}) {
     <button type="button" className="nav-pill" aria-pressed={view==="swipe"} style={{padding:"10px 15px",border:view==="swipe"?"2px solid var(--accent)":"1px solid var(--line)"}} disabled={swipeBusy} onClick={()=>setView("swipe")}>Swipe to Discover</button>
    </div>
    {view==="swipe"&&<section aria-label="Swipe to Discover" style={{maxWidth:440,margin:"0 auto 24px"}}>
-    <p className="muted" style={{textAlign:"center"}}>Swipe left to pass or right to {signedIn?"track":"save"}. You can also use the buttons below.</p>
+    <p className="muted" style={{textAlign:"center"}}>{guestLocked?"Sign in to unlock unlimited swipes.":`Swipe left to pass or right to ${signedIn?"track":"save"}. You can also use the buttons below.`}</p>
     {swipeNotice&&<p role="status" style={{textAlign:"center"}}>{swipeNotice} {swipeNotice==="Sign in to track this show."&&<Link className="accent" href="/login?next=%2Fdiscover">Sign in</Link>}</p>}
-    {current&&!loading&&authReady&&<article key={current.id} className="panel" style={{padding:12,overflow:"hidden",opacity:swipeBusy ? 0.75 : 1}}>
+    {current&&!loading&&authReady&&!guestLocked&&<article key={current.id} className="panel" style={{padding:12,overflow:"hidden",opacity:swipeBusy ? 0.75 : 1}}>
      <div style={{position:"relative",touchAction:"pan-y",userSelect:"none",transform:"translateX("+drag+"px) rotate("+drag/22+"deg)",transition:gesture.current?"none":"transform 160ms ease",cursor:"grab"}}
       onPointerDown={e=>{if(swipeBusy||!e.isPrimary||e.button!==0)return;gesture.current={x:e.clientX,y:e.clientY,id:e.pointerId};e.currentTarget.setPointerCapture(e.pointerId);}}
       onPointerMove={e=>{const g=gesture.current;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dx)>Math.abs(dy))setDrag(Math.max(-120,Math.min(120,dx)));}}
