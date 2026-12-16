@@ -12,7 +12,7 @@ export default function Login(){
  const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [username,setUsername]=useState("");
  const [message,setMessage]=useState("");const [busy,setBusy]=useState(false);
  const router=useRouter();
- useEffect(()=>{getSupabase().auth.getUser().then(({data})=>{if(data.user)router.replace(destination())})},[router]);
+ useEffect(()=>{if(new URLSearchParams(window.location.search).get("mode")==="register")setMode("register");getSupabase().auth.getUser().then(({data})=>{if(data.user)router.replace(destination())})},[router]);
  async function submit(e:React.FormEvent){
   e.preventDefault();if(busy)return;setBusy(true);setMessage("");
   const supabase=getSupabase();

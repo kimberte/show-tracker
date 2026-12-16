@@ -6,6 +6,7 @@ import TrackButton from "@/components/track-button";
 import SiteNav from "@/components/site-nav";
 import TvBotLoader from "@/components/tv-bot-loader";
 import ExpertPicks from "@/components/expert-picks";
+import RecommendationLab from "@/components/recommendation-lab";
 import { getSupabase } from "@/lib/supabase";
 import { trackEvent } from "@/lib/analytics";
 
@@ -243,6 +244,7 @@ export default function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(homeStructuredData) }}
       />
       <SiteNav />
+      <section id="swipe-discover" aria-labelledby="swipe-home-title" style={{margin:"20px 0 32px",scrollMarginTop:20}}><div className="accent eyebrow">SWIPE TO DISCOVER</div><h1 id="swipe-home-title" style={{fontSize:"clamp(30px,5vw,48px)",margin:"8px 0"}}>Your next favourite TV show is a swipe away.</h1><p className="muted">Swipe left to pass, right to save. Discover new shows for free — no account required to get started.</p><RecommendationLab home/></section>
 
       {heroLoading && <div className="panel" style={{minHeight:260,display:"grid",placeItems:"center",marginBottom:24}}><TvBotLoader label="Getting the spotlight ready…"/></div>}
       {heroShows.length > 0 && (
